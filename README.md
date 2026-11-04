@@ -1,37 +1,55 @@
 # PCD-Unifesp
-Trabalho desenvolvido com o propósito de pesquisa em programação concorrente e distribuída para a matéria ministrada na Unifesp
 
-# Contagem de primos em OpenMP — projeto de PCD (macOS)
+Trabalho desenvolvido para a disciplina de Programação Concorrente e Distribuída da Universidade Federal de São Paulo (UNIFESP). O projeto investiga o efeito das políticas de escalonamento do OpenMP e do tamanho do bloco (*chunk size*) sobre o desempenho e o balanceamento de carga em uma carga severamente irregular: a contagem de números primos até `N` por divisões sucessivas.
 
-Script em C que conta números primos em `[2, N]` por divisões sucessivas,
-com paralelização em OpenMP e coleta das métricas usadas no trabalho:
-tempo, speedup, eficiência paralela, balanceamento de carga entre threads
-e (via ferramenta externa) energia.
+## Equipe
 
-## Arquivos
+- Felipe Bagnatori Rolim
+- Henrique Rodrigues Ribeiro
+- Letícia Abraão Moreira
+- Lucas Alves Gazale
+- Nícolas Marcelo Estevam de Jesus Cabanas
+- Pedro Henrique Novello D'Elia Porto de Almeida
 
-| Arquivo             | Função                                                        |
-|----------------------|----------------------------------------------------------------|
-| `primes_omp_macos.c`       | Código-fonte principal                                        |
-| `build_macos.sh`     | Instala dependências e compila no macOS                       |
-| `sweep.sh`           | Roda automaticamente todas as configurações do protocolo mínimo |
-| `run_with_power.sh`  | Roda uma configuração medindo potência via `powermetrics`     |
+## Ambientes experimentais
 
-## 1. Preparar o ambiente (uma vez só)
+Os experimentos foram realizados em três ambientes. Todos utilizaram o mesmo algoritmo, o mesmo protocolo geral, `N = 100.000.000`, dez repetições por configuração e as políticas `static`, `dynamic` e `guided` com *chunk sizes* `1`, `100`, `1000` e `10000`.
+
+### macOS
+
+MacBook com Apple M4 Pro, 12 núcleos físicos (8 de desempenho e 4 de eficiência), 24 GB de memória unificada, macOS 27.0.1, Apple clang 16.0.0 e `libomp` 23.1.2. Foram testadas 1, 2, 4, 8 e 12 threads.
+
+### Windows nativo
+
+Notebook com Intel Core i5-1235U, 10 núcleos físicos (2 de desempenho e 8 de eficiência), 12 threads lógicas, Windows 11 e gcc 6.3.0 do MinGW.org. Foram testadas 1, 2, 4, 8 e 12 threads. Parte das execuções ocorreu na bateria e, por isso, os resultados do Windows devem ser interpretados principalmente como tendências entre as políticas, não como comparação absoluta com as outras plataformas.
+
+### Windows com WSL2
+
+Notebook com Intel Core i7-13620H, 10 núcleos físicos (6 de desempenho e 4 de eficiência), 16 threads lógicas, Windows 11 com WSL2/Ubuntu 26.04.1 LTS e gcc 15.2.0. Foram testadas 1, 2, 4, 8, 12 e 16 threads. Como o Linux executa sobre o *hypervisor* do Windows, as threads são alocadas pelo escalonador do Windows.
+
+## Arquivos principais
+
+| Arquivo | Função |
+|---|---|
+| `primes_omp_macos.c` | Código C/OpenMP da contagem de primos e coleta das métricas |
+| `build_macos.sh` | Compilação do programa no macOS |
+| `sweep.sh` | Varredura automática das configurações experimentais |
+| `resultados.csv` | Dados experimentais em formato CSV |
+| `scripts/plot_results.py` | Geração reproduzível dos gráficos do artigo |
+| `run_with_power.sh` | Experimento auxiliar de potência no macOS |
+
+## Compilação
+
+No macOS, instale o `libomp` pelo Homebrew e compile:
 
 ```bash
-xcode-select --install        # se ainda não tiver as CLI tools
 chmod +x build_macos.sh sweep.sh run_with_power.sh
-./build_macos.sh              # instala libomp via Homebrew e compila
+./build_macos.sh
 ```
 
-Isso gera o executável `./primes_omp_macos`.
+Isso gera o executável `primes_omp_macos`.
 
-> Se `libomp` já estiver instalado, o script pula a instalação. Em Apple
-> Silicon, o Homebrew usa `/opt/homebrew`; em Mac Intel, `/usr/local` — o
-> script detecta isso automaticamente com `brew --prefix`.
-
-## 2. Rodar uma configuração isolada
+O programa também pode ser executado diretamente:
 
 ```bash
 ./primes_omp_macos <N> <schedule> <chunk> <threads> [repeticoes] [csv_out]
@@ -40,106 +58,104 @@ Isso gera o executável `./primes_omp_macos`.
 Exemplos:
 
 ```bash
-# baseline sequencial, 10 repetições
+# Execução sequencial de referência
 ./primes_omp_macos 10000000 seq 0 1 10 resultados.csv
 
-# OpenMP, dynamic, chunk=1000, 8 threads, 10 repetições
+# OpenMP com dynamic, chunk=1000 e 8 threads
 ./primes_omp_macos 10000000 dynamic 1000 8 10 resultados.csv
 ```
 
-O programa imprime no terminal um resumo por repetição e acrescenta uma
-linha por repetição em `resultados.csv`, com as colunas:
+## Varredura experimental
 
-```
-n, schedule, chunk, threads_pedidas, threads_efetivas, repeticao,
-wall_time_s, prime_count, speedup, eficiencia,
-tempo_max_thread_s, tempo_min_thread_s, tempo_medio_thread_s,
-imbalance_ratio, total_work, work_max_thread, work_min_thread
-```
-
-- **speedup / eficiencia**: calculados em relação à última execução
-  sequencial (`schedule=seq`) rodada no mesmo processo. Rode sempre a
-  versão `seq` antes das paralelas na mesma sessão, ou use `sweep.sh`,
-  que já faz isso na ordem certa.
-- **imbalance_ratio**: `(tempo_max_thread - tempo_médio) / tempo_médio`.
-  Quanto mais perto de 0, mais equilibrada a divisão de trabalho entre
-  threads — útil para comparar `static` (deve ser o pior, conforme a
-  hipótese do projeto) com `dynamic`/`guided`.
-- **total_work / work_max_thread / work_min_thread**: número de operações
-  de divisão realizadas no total e pela thread mais/menos carregada — uma
-  medida de trabalho independente do relógio, complementar ao tempo.
-
-## 3. Rodar a varredura completa do protocolo mínimo
+Para executar a varredura configurada no script:
 
 ```bash
 ./sweep.sh
 ```
 
-Isso executa, com 10 repetições cada:
-- a versão sequencial;
-- as versões paralelas com 1, 2, 4 e 8 threads (ajustável no script);
-- para cada uma, as políticas `static`, `dynamic` e `guided`;
-- para cada política, os chunk sizes `1, 100, 1000, 10000` (ajustável).
+O script executa a versão sequencial e as combinações de políticas, *chunk sizes* e números de threads definidos no início do arquivo. Ajuste `N`, `THREAD_LIST`, `SCHEDULES` e `CHUNKS` conforme o ambiente disponível.
 
-Edite as variáveis `N`, `THREAD_LIST`, `SCHEDULES` e `CHUNKS` no topo do
-`sweep.sh` conforme o hardware disponível e o tempo que você tem para
-rodar os experimentos.
+Cada linha do CSV registra, entre outras métricas:
 
-## 4. Medir energia (macOS não tem RAPL)
+- tempo de parede;
+- contagem de primos;
+- tempo máximo, mínimo e médio por thread;
+- razão de desbalanceamento;
+- trabalho total e trabalho máximo/mínimo por thread.
 
-macOS não expõe contadores de energia como o RAPL do Linux. A alternativa
-nativa é o `powermetrics`, que precisa rodar como root:
+O resultado correto deve ser 5.761.455 primos e 23.285.621.701 divisões.
+
+## Geração dos gráficos do artigo
+
+O script `scripts/plot_results.py` usa `pandas` e `matplotlib` para gerar os seis arquivos PNG usados no artigo:
+
+- `c_tempo.png` — tempo de execução;
+- `c_speedup.png` — *speedup*;
+- `c_eficiencia.png` — eficiência paralela;
+- `c_imbalance.png` — razão de desbalanceamento por número de threads;
+- `c_chunk.png` — eficiência em função do *chunk size*;
+- `c_barras.png` — desbalanceamento médio por política e ambiente.
+
+Instale as dependências, se necessário:
 
 ```bash
-sudo ./run_with_power.sh 20000000 dynamic 1000 8 5 resultados.csv
+python3 -m pip install pandas matplotlib
 ```
 
-Isso roda o `primes_omp_macos` normalmente e, em paralelo, grava a potência do
-sistema em `power_dynamic_1000_8threads.log`. O script grava no log as
-linhas `### INICIO_EXECUCAO` e `### FIM_EXECUCAO` imediatamente antes e
-depois do programa, para que as amostras de repouso (antes e depois da
-execução) fiquem de fora da média. Para extrair a potência média durante
-a execução e estimar a energia:
+Para gerar os gráficos a partir de um CSV:
 
 ```bash
-awk '/^### INICIO_EXECUCAO/ {on=1; next} /^### FIM_EXECUCAO/ {on=0} on && /Combined Power/ {s+=$(NF-1); n++} END {print n " amostras, " s/n " mW = " s/n/1000 " W"}' power_dynamic_1000_8threads.log
+python3 scripts/plot_results.py \
+  --csv resultados.csv \
+  --labels macOS \
+  --outdir figuras
 ```
 
-Logs gerados antes dessas marcas existirem não têm as linhas `###`; neles,
-esse comando não encontra amostras.
+Para combinar os três ambientes, use um CSV por ambiente:
 
-Energia estimada (Joules) = potência média (W) × tempo de execução (s),
-usando o `wall_time_s` correspondente no CSV.
-
-**Limitações a registrar no artigo:**
-- `powermetrics` amostra em intervalos (ex.: 500 ms), então execuções
-  muito curtas (< poucos segundos) não têm energia bem estimada — use
-  N grande o suficiente. Mesmo com as marcas de início/fim, a primeira
-  amostra após `INICIO_EXECUCAO` ainda cobre até 500 ms de repouso, e o
-  trecho final da execução entra na amostra que só é gravada depois de
-  `FIM_EXECUCAO` (e por isso fica de fora).
-- Em Apple Silicon, "Combined Power" inclui CPU + GPU + Neural Engine;
-  não é possível isolar apenas os núcleos usados pelo OpenMP.
-- Núcleos de performance e eficiência (P-cores/E-cores) em Apple Silicon
-  são geridos pelo macOS; não há uma forma simples equivalente a
-  `pthread_setaffinity_np` do Linux para fixar threads em núcleos
-  específicos, o que deve ser citado como ameaça à validade.
-
-## 5. Analisando os dados
-
-O `resultados.csv` pode ser aberto diretamente no Google Colab (pandas)
-para calcular médias/medianas, desvio padrão e gerar os gráficos de
-speedup, eficiência e imbalance por configuração — por exemplo:
-
-```python
-import pandas as pd
-df = pd.read_csv("resultados.csv")
-resumo = df.groupby(["schedule", "chunk", "threads_pedidas"]).agg(
-    tempo_medio=("wall_time_s", "mean"),
-    tempo_std=("wall_time_s", "std"),
-    speedup_medio=("speedup", "mean"),
-    eficiencia_media=("eficiencia", "mean"),
-    imbalance_medio=("imbalance_ratio", "mean"),
-).reset_index()
-print(resumo.sort_values("tempo_medio"))
+```bash
+python3 scripts/plot_results.py \
+  --csv resultados_macos.csv resultados_windows.csv resultados_wsl2.csv \
+  --labels macOS Windows WSL2 \
+  --outdir figuras
 ```
+
+O script recalcula o *speedup* e a eficiência a partir dos tempos brutos. Para cada ambiente, o baseline `T1` é o menor tempo observado entre as execuções OpenMP com uma thread, conforme a versão revisada da metodologia. Portanto, os valores das colunas `speedup` e `eficiencia` já existentes no CSV não são usados para os gráficos.
+
+O número de threads do gráfico de *chunk* pode ser escolhido explicitamente:
+
+```bash
+python3 scripts/plot_results.py \
+  --csv resultados.csv \
+  --labels macOS \
+  --threads 12 \
+  --outdir figuras
+```
+
+## Métricas
+
+A razão de desbalanceamento usada no projeto é:
+
+```text
+(tempo máximo da thread - tempo médio das threads) / tempo médio das threads
+```
+
+Valores próximos de zero indicam uma divisão equilibrada do trabalho. O código também registra o número de divisões realizadas por thread, uma medida de trabalho independente do relógio.
+
+## Energia e limitações
+
+O consumo de energia não foi medido nos experimentos principais. O repositório contém `run_with_power.sh` como recurso auxiliar para experimentos de potência no macOS, mas esses dados não fazem parte das conclusões principais do artigo.
+
+As principais limitações são:
+
+- ausência de isolamento de CPU e de afinidade uniforme entre as plataformas;
+- processadores híbridos com núcleos de desempenho e eficiência;
+- virtualização no WSL2;
+- condições de energia diferentes no Windows;
+- apenas dez repetições por configuração e um único tamanho principal de problema.
+
+As conclusões do estudo estão restritas a desempenho, eficiência paralela e balanceamento de carga para a aplicação e as máquinas avaliadas.
+
+## Artigo
+
+O artigo discute os resultados completos, incluindo a tabela numérica, os gráficos, o tratamento do baseline do Windows e as ameaças à validade.
