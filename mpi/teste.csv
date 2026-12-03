@@ -1,0 +1,3 @@
+n,schedule,chunk,threads_pedidas,threads_efetivas,repeticao,wall_time_s,prime_count,speedup,eficiencia,tempo_max_thread_s,tempo_min_thread_s,tempo_medio_thread_s,imbalance_ratio,total_work,work_max_thread,work_min_thread
+1000000,cyclic,1000,4,4,1,0.006722,78498,,,0.006697,0.006688,0.006693,0.000635,34100560,8551073,8490811
+1000000,cyclic,1000,4,4,2,0.006429,78498,,,0.006421,0.006353,0.006386,0.005481,34100560,8551073,8490811
